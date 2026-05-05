@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Taiwan FET Smartboard Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --secondary: #f39c12;
+            --success: #2ecc71;
+            --error: #e74c3c;
+            --bg: #f4f7f6;
+        }
+
+        body {
+            font-family: 'Balsamiq Sans', cursive;
+            background-color: var(--bg);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; 
+            user-select: none;
+        }
+
+        /* Increased Header Section by 25% (Padding/Height) */
+        #ui-layer {
+            width: 100%;
+            padding: 12.5px 10px; /* Increased vertical padding */
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            background: #fff;
+            border-bottom: 4px solid #333;
+            z-index: 100;
+            min-height: 80px; /* Base height increase */
+        }
+
+        /* Increased Font Size in Header by 25% */
+        button {
+            font-family: 'Balsamiq Sans', cursive;
+            padding: 12.5px 22.5px; /* Scaled button size */
+            font-size: 1.25rem; /* Increased from 1rem */
+            cursor: pointer;
+            border: 3.5px solid #333;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 5px 5px 0px #333;
+        }
+
+        button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0px #333; }
+
+        #name-display {
+            font-weight: bold;
+            font-size: 1.5rem; /* Increased from ~1.2rem */
+        }
+
+        #main-stage {
+            display: flex;
+            width: 100%;
+            flex: 1;
+            gap: 15px;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        .dialogue-half {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-radius: 25px;
+            padding: 15px;
+            background: #fff;
+            border: 4px solid #333;
+        }
+
+        .side-a { border-color: var(--primary); background: #ebf4ff; }
+        .side-b { border-color: var(--secondary); background: #fff9eb; }
+
+        .clue-box {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .emoji-clue { font-size: 3.5rem; display: block; }
+        .zh-clue { font-size: 1.3rem; color: #555; font-weight: bold; }
+
+        .drop-zone {
+            min-height: 140px;
+            border: 4px dashed #aaa;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.8);
+            display: flex;
+            flex-wrap: wrap; 
+            justify-content: center;
+            align-items: center;
+            padding: 15px;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .word-bank {
+            flex: 1;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            background: rgba(0,0,0,0.05);
+            border-radius: 20px;
+        }
+
+        .word-card {
+            padding: 8px 16px;
+            background: white;
+            border: 3px solid #333;
+            border-radius: 15px;
+            font-size: 1.44rem; /* Maintained 20% reduction for fit */
+            cursor: pointer;
+            box-shadow: 4px 4px 0px #333;
+            white-space: nowrap;
+            touch-action: none;
+        }
+
+        .word-card.correct { background: #d4edda !important; border-color: var(--success); }
+        .word-card.incorrect { background: #f8d7da !important; border-color: var(--error); }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <button onclick="editNames()">Names ✏️</button>
+    <button style="background:var(--secondary); color:white;" onclick="pickTwoStudents()">Pick 2 Students 🎲</button>
+    <span id="name-display">A: - | B: -</span>
+    <button style="background:#9b59b6; color:white;" onclick="checkAll()">Check All ✅</button>
+    <button style="background:var(--success); color:white;" onclick="nextRound()">Next Round ➡️</button>
+</div>
+
+<div id="main-stage">
+    <div class="dialogue-half side-a">
+        <div class="clue-box">
+            <span id="emoji-a" class="emoji-clue"></span>
+            <span id="zh-a" class="zh-clue"></span>
+        </div>
+        <div id="drop-a" class="drop-zone"></div>
+        <div id="bank-a" class="word-bank"></div>
+    </div>
+
+    <div class="dialogue-half side-b">
+        <div class="clue-box">
+            <span id="emoji-b" class="emoji-clue"></span>
+            <span id="zh-b" class="zh-clue"></span>
+        </div>
+        <div id="drop-b" class="drop-zone"></div>
+        <div id="bank-b" class="word-bank"></div>
+    </div>
+</div>
+
+<script>
+    let audioCtx;
+    function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+
+    function playSound(freq, type = 'sine', duration = 0.1) {
+        initAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const rounds = [
+        { q: { en: "What do you want for breakfast?", zh: "你早餐想吃什麼？", emoji: "🌅🍳" }, a: { en: "I want a hamburger.", zh: "我想要一個漢堡。", emoji: "🍔" } },
+        { q: { en: "What do you want for lunch?", zh: "你午餐想吃什麼？", emoji: "🍱🕛" }, a: { en: "I want a hot dog.", zh: "我想要一個熱狗。", emoji: "🌭" } },
+        { q: { en: "What do you want for dinner?", zh: "你晚餐想吃什麼？", emoji: "🍽️🌙" }, a: { en: "I want some juice.", zh: "我想要一些果汁。", emoji: "🧃" } }
+    ];
+
+    let currentRoundIdx = 0;
+    let students = ["Student 1", "Student 2"];
+
+    function attachInteraction(el, side) {
+        let isMoving = false;
+        el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); isMoving = false; };
+        el.onpointermove = (e) => { if(el.hasPointerCapture(e.pointerId)) isMoving = true; };
+        el.onpointerup = (e) => {
+            const drop = document.getElementById(`drop-${side}`);
+            const bank = document.getElementById(`bank-${side}`);
+            const rect = drop.getBoundingClientRect();
+            const inDrop = (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom);
+
+            if (inDrop || !isMoving) {
+                if (el.parentNode === bank) {
+                    drop.appendChild(el);
+                    playSound(880, 'sine', 0.1); // Chime for correct placement
+                } else {
+                    bank.appendChild(el);
+                    playSound(200, 'triangle', 0.2); // Buzz-back sound
+                }
+            } else {
+                bank.appendChild(el);
+            }
+            document.querySelectorAll('.word-card').forEach(c => c.classList.remove('correct', 'incorrect'));
+            el.releasePointerCapture(e.pointerId);
+        };
+    }
+
+    function createWords(sentence, bankId, side) {
+        const bank = document.getElementById(bankId);
+        bank.innerHTML = "";
+        sentence.split(" ").sort(() => Math.random() - 0.5).forEach(w => {
+            const card = document.createElement('div');
+            card.className = 'word-card';
+            card.innerText = w;
+            attachInteraction(card, side);
+            bank.appendChild(card);
+        });
+    }
+
+    function checkAll() {
+        const r = rounds[currentRoundIdx];
+        const check = (id, target) => {
+            const cards = Array.from(document.getElementById(id).children);
+            const words = target.split(" ");
+            let ok = cards.length === words.length;
+            cards.forEach((c, i) => {
+                if (c.innerText === words[i]) c.classList.add('correct');
+                else { c.classList.add('incorrect'); ok = false; }
+            });
+            return ok;
+        };
+        const success = check('drop-a', r.q.en) & check('drop-b', r.a.en);
+        success ? playSound(1000, 'sine', 0.5) : playSound(150, 'sawtooth', 0.5);
+    }
+
+    function initRound() {
+        const r = rounds[currentRoundIdx];
+        document.getElementById('emoji-a').innerText = r.q.emoji;
+        document.getElementById('zh-a').innerText = r.q.zh;
+        document.getElementById('emoji-b').innerText = r.a.emoji;
+        document.getElementById('zh-b').innerText = r.a.zh;
+        createWords(r.q.en, 'bank-a', 'a');
+        createWords(r.a.en, 'bank-b', 'b');
+        document.getElementById('drop-a').innerHTML = "";
+        document.getElementById('drop-b').innerHTML = "";
+    }
+
+    function nextRound() { currentRoundIdx = (currentRoundIdx + 1) % rounds.length; initRound(); }
+    function editNames() { const n = prompt("Names:", students.join(", ")); if(n) students = n.split(",").map(s=>s.trim()); }
+    function pickTwoStudents() {
+        let p = [...students];
+        if(p.length < 2) return;
+        const s1 = p.splice(Math.floor(Math.random()*p.length),1);
+        const s2 = p.splice(Math.floor(Math.random()*p.length),1);
+        document.getElementById('name-display').innerText = `A: ${s1} | B: ${s2}`;
+    }
+
+    window.onload = initRound;
+</script>
+</body>
+</html>
